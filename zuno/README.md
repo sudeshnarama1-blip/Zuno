@@ -64,8 +64,9 @@ Good first seeds that welcome crawlers: `https://quotes.toscrape.com/`, `https:/
 | `indexer.py` | Builds `term → [(doc, tf_title, tf_body)]` plus document lengths | Inverted index |
 | `pagerank.py` | Builds the link graph between crawled pages and runs PageRank by power iteration (damping 0.85, dangling pages handled) | Random-surfer model, Markov chains, convergence |
 | `speller.py` | "Did you mean…?" Dictionary built from indexed words. SymSpell delete-index in SQLite finds candidates, Damerau-Levenshtein picks the closest and most common. Unknown words are auto-corrected; rare ones get a suggestion | Edit distance, SymSpell, precomputing for fast lookups |
+| `autocomplete.py` | Suggestions while typing: prefix range scan over the sorted dictionary, plus next-word prediction from word pairs (bigrams) seen on pages | Sorted indexes and range scans, n-gram language models |
 | `ranker.py` | BM25F scoring, coordination bonus, best-window snippets, highlight segments | IDF, TF saturation (k1), length normalisation (b), field weighting |
-| `api.py` | `GET /search?q=&page=&per_page=`, `GET /stats` | Serving search |
+| `api.py` | `GET /search?q=&page=&per_page=&exact=`, `GET /suggest?q=`, `GET /stats` | Serving search |
 | `frontend/app/page.tsx` | Search box, results, highlighting, pagination, URL state (`?q=`) | Search UX |
 
 ### BM25F in one line
@@ -76,6 +77,10 @@ Tune `K1`, `B_TITLE`, `B_BODY`, `W_TITLE` at the top of `ranker.py` and see how 
 ### Spelling correction
 
 Type `camra aperature` and Zuno shows results for **camera aperture**, with a "Search instead for…" link. A word that appears nowhere in the index gets auto-corrected. A word that exists but is rare gets a "Did you mean" suggestion instead. With a 40,000-word dictionary, a lookup takes about 0.1 ms.
+
+### Autocomplete
+
+Type `documentary f` and the box offers *documentary **festival***, *documentary **film***… Use ↑/↓ to preview a suggestion, Enter to search, Esc to close. Words that often follow your previous word come first. After a space, Zuno predicts the next word. API: `GET /suggest?q=...`, CLI: `python -m zuno suggest "shutter s"`.
 
 ### PageRank in one line
 
@@ -95,7 +100,8 @@ cd backend && python tests/test_engine.py     # or: python -m pytest tests
 - [x] **Concurrent crawler**: thread pool, per-host queues, Crawl-delay, stop and resume
 - [ ] **Recrawling**: revisit pages on a schedule and update changed ones
 - [x] **Spelling correction**: "Did you mean" / "Showing results for" via SymSpell
-- [ ] **Query features**: autocomplete from the term dictionary, `site:` filter
+- [x] **Autocomplete**: word completion + next-word prediction from bigrams
+- [ ] **Query features**: `site:` filter, phrase search
 - [ ] **Evaluation**: a small set of queries with relevant pages; measure precision@10 and nDCG while tuning k1/b
 - [ ] **Scale**: compress posting lists (delta + varint), shard the index
 - [ ] **Deploy**: backend on Render/Fly/Railway, frontend on Vercel

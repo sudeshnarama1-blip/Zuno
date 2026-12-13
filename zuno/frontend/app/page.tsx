@@ -1,7 +1,8 @@
 "use client";
 
-import { Suspense, useEffect, useState, type FormEvent } from "react";
+import { Suspense, useEffect, useState } from "react";
 import { useRouter, useSearchParams } from "next/navigation";
+import SearchBox from "./SearchBox";
 
 const API = process.env.NEXT_PUBLIC_API_URL ?? "http://localhost:8000";
 const PER_PAGE = 10;
@@ -37,13 +38,10 @@ function Search() {
   const page = Math.max(1, Number(params.get("page") ?? 1) || 1);
   const exact = params.get("exact") === "1";
 
-  const [input, setInput] = useState(q);
   const [data, setData] = useState<Response | null>(null);
   const [stats, setStats] = useState<Stats | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [loading, setLoading] = useState(false);
-
-  useEffect(() => setInput(q), [q]);
 
   useEffect(() => {
     fetch(`${API}/stats`).then((r) => r.json()).then(setStats).catch(() => {});
@@ -63,11 +61,7 @@ function Search() {
     return () => ctrl.abort();
   }, [q, page, exact]);
 
-  function submit(e: FormEvent) {
-    e.preventDefault();
-    const v = input.trim();
-    router.push(v ? `/?q=${encodeURIComponent(v)}` : "/");
-  }
+  const runSearch = (v: string) => router.push(v ? `/?q=${encodeURIComponent(v)}` : "/");
 
   const searchUrl = (query: string, opts: { page?: number; exact?: boolean } = {}) =>
     `/?q=${encodeURIComponent(query)}${opts.page && opts.page > 1 ? `&page=${opts.page}` : ""}${opts.exact ? "&exact=1" : ""}`;
@@ -83,16 +77,7 @@ function Search() {
         <a href="/" className="logo" aria-label="Zuno home">
           Zu<span>no</span>
         </a>
-        <form onSubmit={submit} className="box" role="search">
-          <input
-            value={input}
-            onChange={(e) => setInput(e.target.value)}
-            placeholder="Search the index…"
-            aria-label="Search query"
-            autoFocus={home}
-          />
-          <button type="submit" aria-label="Search">→</button>
-        </form>
+        <SearchBox initial={q} autoFocus={home} onSearch={runSearch} />
       </header>
 
       {home && stats && (

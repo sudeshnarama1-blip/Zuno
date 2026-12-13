@@ -6,6 +6,7 @@
   --accent: #c2410c;
   --mark: #fde7c8;
   --link: #1d3fa8;
+  --field: #fbf9f5;
   --font: ui-sans-serif, system-ui, -apple-system, "Segoe UI", Roboto, sans-serif;
   --serif: "Iowan Old Style", "Palatino Linotype", Palatino, Georgia, serif;
 }
@@ -18,6 +19,7 @@
     --accent: #fb923c;
     --mark: #4a3212;
     --link: #93b4ff;
+    --field: #1d1c19;
   }
 }
 
@@ -36,15 +38,18 @@ html, body { margin: 0; background: var(--bg); color: var(--ink); font-family: v
 .logo span { color: var(--accent); font-style: italic; }
 
 .box {
+  position: relative;
   display: flex;
   flex: 1;
   max-width: 640px;
   border: 1.5px solid var(--line);
-  border-radius: 999px;
-  background: color-mix(in srgb, var(--bg) 70%, white 30%);
-  overflow: hidden;
+  border-radius: 26px;
+  background: var(--field);
   transition: border-color 0.15s;
 }
+.box.open { border-radius: 26px 26px 0 0; border-bottom-color: transparent; }
+.box button { border-radius: 0 24px 24px 0; }
+.box.open button { border-radius: 0 24px 0 0; }
 .box:focus-within { border-color: var(--accent); }
 .box input {
   flex: 1;
@@ -114,3 +119,21 @@ mark { background: var(--mark); color: inherit; font-weight: 600; padding: 0 0.1
 .spell a { color: var(--link); text-decoration: none; }
 .spell a:hover { text-decoration: underline; text-underline-offset: 3px; }
 .spell span { font-size: 0.88rem; color: var(--muted); }
+
+.suggest {
+  position: absolute; z-index: 5;
+  top: 100%; left: -1.5px; right: -1.5px;
+  margin: 0; padding: 0.35rem 0 0.6rem; list-style: none;
+  background: var(--field);
+  border: 1.5px solid var(--accent); border-top: 1px solid var(--line);
+  border-radius: 0 0 26px 26px;
+  box-shadow: 0 12px 24px rgb(0 0 0 / 0.08);
+}
+.box.open { border-color: var(--accent); border-bottom-color: transparent; }
+.suggest li {
+  display: flex; align-items: center; gap: 0.8rem;
+  padding: 0.5rem 1.25rem; cursor: pointer; font-size: 1rem; white-space: pre;
+}
+.suggest li.on { background: color-mix(in srgb, var(--accent) 10%, transparent); }
+.suggest b { font-weight: 650; }
+.suggest .glass { color: var(--muted); font-size: 1.05rem; }

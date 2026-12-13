@@ -10,7 +10,7 @@ import time
 
 from zuno.crawler import Crawler, normalize_url, parse_crawl_delay, parse_html
 from zuno.indexer import build_index
-from zuno import speller
+from zuno import autocomplete, speller
 from zuno.pagerank import compute_pagerank, pagerank
 from zuno.ranker import search
 from zuno.tokenizer import analyze, stem
@@ -106,7 +106,7 @@ def _spell_db(tmp_path):
     docs = [("u1", "Camera guide", "camera aperture shutter settings for documentary film"),
             ("u2", "Camera basics", "camera shutter speed aperture explained"),
             ("u3", "Documentary tips", "documentary festival shutter camera story"),
-            ("u4", "Festival news", "festival documentary aperture premiere")]
+            ("u4", "Festival news", "festival documentary aperture premiere camera shutter")]
     for url, title, body in docs:
         conn.execute("INSERT INTO pages (url, title, body) VALUES (?,?,?)", (url, title, body))
     build_index(conn, log=lambda *_: None)
@@ -128,6 +128,15 @@ def test_search_autocorrects_unknown_words(tmp_path):
     assert res["query"] == "documentary camera" and res["total"] > 0
     assert "corrected_from" not in search(conn, "documentry camra", exact=True)
     assert "suggestion" not in search(conn, "camera aperture")
+
+
+def test_autocomplete_words_and_next_words(tmp_path):
+    conn = _spell_db(tmp_path)
+    assert autocomplete.suggest(conn, "cam")[0] == "camera"               # most common first
+    assert "camera shutter" in autocomplete.suggest(conn, "camera ")       # next word after a space
+    assert autocomplete.suggest(conn, "documentary f")[0] == "documentary festival"
+    assert autocomplete.suggest(conn, "zzz") == []
+    assert autocomplete.suggest(conn, "") == []
 
 
 class FakeWebCrawler(Crawler):

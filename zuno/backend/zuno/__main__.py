@@ -46,6 +46,9 @@ def main():
     s.add_argument("query")
     s.add_argument("-n", type=int, default=10)
 
+    a = sub.add_parser("suggest", help="autocomplete from the terminal")
+    a.add_argument("text")
+
     v = sub.add_parser("serve", help="run the API")
     v.add_argument("--port", type=int, default=8000)
 
@@ -85,6 +88,10 @@ def main():
         print(f"{res['total']} results for {res['query']!r}  (terms: {res['terms']})\n")
         for i, r in enumerate(res["results"], 1):
             print(f"{i}. {_plain(r['title'])}   score={r['score']} (bm25={r['bm25']}, pr={r['pagerank']})\n   {r['url']}\n   {_plain(r['snippet'])}\n")
+    elif args.cmd == "suggest":
+        from .autocomplete import suggest
+        for s in suggest(conn, args.text):
+            print(" ", s)
     elif args.cmd == "serve":
         import os
         import uvicorn

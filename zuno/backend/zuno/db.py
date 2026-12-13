@@ -8,6 +8,7 @@ frontier  : the crawler's to-do list, saved so crawls can resume
 url_alias : other URLs that lead to a stored page (/ vs /index.html, redirects)
 pagerank  : link-based importance of each page (see pagerank.py)
 vocab, spell_deletes : the spelling dictionary (see speller.py)
+bigrams   : word pairs, for autocomplete (see autocomplete.py)
 """
 import sqlite3
 from pathlib import Path
@@ -61,6 +62,12 @@ CREATE TABLE IF NOT EXISTS spell_deletes (
     del  TEXT NOT NULL,             -- a word with 0-2 letters deleted (see speller.py)
     word TEXT NOT NULL,
     PRIMARY KEY (del, word)
+) WITHOUT ROWID;
+CREATE TABLE IF NOT EXISTS bigrams (
+    w1   TEXT NOT NULL,
+    w2   TEXT NOT NULL,
+    freq INTEGER NOT NULL,          -- number of pages where w2 directly follows w1
+    PRIMARY KEY (w1, w2)
 ) WITHOUT ROWID;
 CREATE TABLE IF NOT EXISTS meta (
     key   TEXT PRIMARY KEY,

@@ -5,7 +5,7 @@ import time
 from fastapi import FastAPI, Query
 from fastapi.middleware.cors import CORSMiddleware
 
-from . import db, ranker
+from . import autocomplete, db, ranker
 
 conn = db.connect(os.environ.get("ZUNO_DB", db.DEFAULT_DB))
 app = FastAPI(title="Zuno")
@@ -26,6 +26,11 @@ def search(q: str = Query(..., min_length=1, max_length=200),
     res = ranker.search(conn, q, page=page, per_page=per_page, exact=exact)
     res["took_ms"] = round((time.perf_counter() - t0) * 1000, 1)
     return res
+
+
+@app.get("/suggest")
+def suggest(q: str = Query("", max_length=100)):
+    return {"query": q, "suggestions": autocomplete.suggest(conn, q)}
 
 
 @app.get("/stats")
