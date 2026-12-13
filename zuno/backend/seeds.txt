@@ -1,0 +1,12 @@
+# Start URLs for a bigger crawl, one per line. Lines starting with # are ignored.
+# Zuno checks each site's robots.txt automatically and skips anything disallowed.
+# Practice sites built for crawling:
+https://quotes.toscrape.com/
+https://books.toscrape.com/
+# Reference pages around film and photography (Wikipedia: keep it gentle):
+https://en.wikipedia.org/wiki/Cinematography
+https://en.wikipedia.org/wiki/Photography
+https://en.wikipedia.org/wiki/Film_editing
+# Programming docs:
+https://docs.python.org/3/tutorial/
+https://developer.mozilla.org/en-US/docs/Learn

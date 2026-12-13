@@ -5,7 +5,10 @@ from pathlib import Path
 sys.path.insert(0, str(Path(__file__).resolve().parent.parent))
 
 from zuno import db
-from zuno.crawler import normalize_url, parse_html
+import threading
+import time
+
+from zuno.crawler import Crawler, normalize_url, parse_crawl_delay, parse_html
 from zuno.indexer import build_index
 from zuno.pagerank import compute_pagerank, pagerank
 from zuno.ranker import search
@@ -77,6 +80,60 @@ def test_pagerank_breaks_ties(tmp_path):
     compute_pagerank(conn, log=lambda *_: None)
     res = search(conn, "camera")
     assert [r["url"] for r in res["results"]] == ["b", "a"]
+
+
+def test_crawl_delay_parsing():
+    assert parse_crawl_delay("User-agent: *\nCrawl-delay: 0.5\n") == 0.5
+    txt = "User-agent: *\nCrawl-delay: 10\n\nUser-agent: ZunoBot\nCrawl-delay: 2\n"
+    assert parse_crawl_delay(txt) == 2.0                      # our own group wins
+    assert parse_crawl_delay("User-agent: Googlebot\nCrawl-delay: 5\n") is None
+    assert parse_crawl_delay("User-agent: *\nDisallow: /x\n") is None
+
+
+class FakeWebCrawler(Crawler):
+    """Crawler with the network swapped for a fake web: 3 sites x 10 pages.
+    Records how many requests hit each site at the same moment, and when."""
+
+    def __init__(self, *a, **kw):
+        super().__init__(*a, log=lambda *_: None, **kw)
+        self.active, self.max_active, self.hits = {}, {}, {}
+        self.lock = threading.Lock()
+
+    def fetch(self, url):
+        host = url.split("/")[2]
+        with self.lock:
+            self.active[host] = self.active.get(host, 0) + 1
+            self.max_active[host] = max(self.max_active.get(host, 0), self.active[host])
+            self.hits.setdefault(host, []).append(time.monotonic())
+        time.sleep(0.02)
+        with self.lock:
+            self.active[host] -= 1
+        n = int(url.rsplit("/p", 1)[1]) if "/p" in url else 0
+        links = [f"http://{host}/p{(n + k) % 10}" for k in (1, 2)]
+        return {"status": "ok", "url": url, "final_url": url, "title": f"{host} page {n}",
+                "text": f"unique page {host} number {n} " + "filler words here " * 5, "links": links}
+
+
+SEEDS = [f"http://site{i}.test/" for i in range(3)]
+
+
+def test_crawler_one_request_per_host_and_delay(tmp_path):
+    c = FakeWebCrawler(db.connect(tmp_path / "c.db"), max_pages=30, max_depth=20,
+                       delay=0.05, workers=8)
+    assert c.crawl(SEEDS) == 30
+    assert all(v == 1 for v in c.max_active.values()), c.max_active   # never 2 at once per site
+    for times in c.hits.values():
+        gaps = [b - a for a, b in zip(times, times[1:])]
+        assert min(gaps) >= 0.05 + 0.02 - 0.005                          # fetch time + delay
+
+
+def test_crawler_resume_continues_without_refetching(tmp_path):
+    conn = db.connect(tmp_path / "r.db")
+    assert FakeWebCrawler(conn, max_pages=12, max_depth=20, delay=0, workers=4).crawl(SEEDS) == 12
+    c2 = FakeWebCrawler(conn, max_pages=100, max_depth=20, delay=0, workers=4)
+    assert c2.crawl([]) == 18                                            # the remaining pages
+    urls = [r[0] for r in conn.execute("SELECT url FROM pages")]
+    assert len(urls) == len(set(urls)) == 30
 
 
 if __name__ == "__main__":

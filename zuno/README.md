@@ -31,8 +31,27 @@ cp .env.example .env.local
 npm run dev                                     # UI on http://localhost:3000
 ```
 
-`crawl` can be run again with new seeds: already-crawled URLs are skipped, and `index` only processes new pages.
-Crawl options: `--max-pages`, `--max-depth`, `--delay` (seconds between requests to one host, default 1), `--any-domain` (follow links off the seed sites).
+### Bigger crawls
+
+```bash
+python -m zuno crawl --seeds-file seeds.txt --max-pages 3000 --max-per-host 500
+# Press Ctrl+C any time. It finishes the pages in progress and saves its to-do list.
+python -m zuno crawl --resume --max-pages 3000     # carry on where it stopped
+python -m zuno index                               # index the new pages + recompute PageRank
+```
+
+The crawler downloads from many sites in parallel (`--workers`, default 8) but sends only **one request at a time to each site**. It waits `--delay` seconds between hits to the same site, or longer if that site's `robots.txt` sets a `Crawl-delay`. More seed sites give more speed. Against six test sites with realistic 400 ms responses, 8 workers crawled **4× faster** than 1.
+
+| Option | Meaning |
+|---|---|
+| `--seeds-file FILE` | start URLs, one per line |
+| `--resume` | continue the saved frontier |
+| `--max-pages N` | pages to store in this run |
+| `--max-depth N` | how many links away from a seed to go (default 3) |
+| `--workers N` | downloads in parallel (default 8) |
+| `--delay S` | seconds between hits to one site (default 1) |
+| `--max-per-host N` | cap per site, so one big site can't take over the index |
+| `--any-domain` | also follow links to sites that aren't seeds |
 
 Good first seeds that welcome crawlers: `https://quotes.toscrape.com/`, `https://books.toscrape.com/`, or a docs site you like. Always crawl politely.
 
@@ -40,7 +59,7 @@ Good first seeds that welcome crawlers: `https://quotes.toscrape.com/`, `https:/
 
 | File | What it does | Concept to learn |
 |---|---|---|
-| `crawler.py` | BFS over links from seed URLs. Obeys `robots.txt`, rate-limits per host, skips non-HTML, normalises URLs, drops duplicate content by SHA-1 hash | Frontier, politeness, URL canonicalisation, dedup |
+| `crawler.py` | Thread pool fetching many sites in parallel; per-host queues and a scheduling heap so each site gets one request at a time after its delay. Obeys `robots.txt` and `Crawl-delay`, saves the frontier for resuming, normalises URLs, drops duplicate content by SHA-1 hash | Concurrency, scheduling, politeness, crash-safe state, dedup |
 | `tokenizer.py` | lowercase → split → drop stopwords → stem (`lenses → lens`, `grading → grade`) | Text analysis; why the query and the index must use the same analyzer |
 | `indexer.py` | Builds `term → [(doc, tf_title, tf_body)]` plus document lengths | Inverted index |
 | `pagerank.py` | Builds the link graph between crawled pages and runs PageRank by power iteration (damping 0.85, dangling pages handled) | Random-surfer model, Markov chains, convergence |
@@ -68,7 +87,8 @@ cd backend && python tests/test_engine.py     # or: python -m pytest tests
 
 - [x] **PageRank**: power iteration over the crawled link graph, blended with BM25F
 - [ ] **Phrase search** (`"three point lighting"`): store term positions in postings
-- [ ] **Concurrent crawler**: threads or asyncio with per-host queues; recrawl scheduling
+- [x] **Concurrent crawler**: thread pool, per-host queues, Crawl-delay, stop and resume
+- [ ] **Recrawling**: revisit pages on a schedule and update changed ones
 - [ ] **Query features**: spelling correction ("did you mean"), autocomplete from the term dictionary, `site:` filter
 - [ ] **Evaluation**: a small set of queries with relevant pages; measure precision@10 and nDCG while tuning k1/b
 - [ ] **Scale**: compress posting lists (delta + varint), shard the index

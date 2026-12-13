@@ -4,6 +4,7 @@ pages     : one row per crawled page (the "document store")
 links     : the web graph (src -> dst), kept for PageRank later
 postings  : the INVERTED INDEX: term -> (doc, how often in title, how often in body)
 doc_stats : document lengths, needed by BM25's length normalisation
+frontier  : the crawler's to-do list, saved so crawls can resume
 url_alias : other URLs that lead to a stored page (/ vs /index.html, redirects)
 pagerank  : link-based importance of each page (see pagerank.py)
 """
@@ -37,6 +38,12 @@ CREATE TABLE IF NOT EXISTS doc_stats (
     len_title INTEGER NOT NULL,
     len_body  INTEGER NOT NULL
 );
+CREATE TABLE IF NOT EXISTS frontier (
+    url    TEXT PRIMARY KEY,
+    depth  INTEGER NOT NULL,
+    status TEXT NOT NULL DEFAULT 'queued'   -- queued | done | skipped | failed | robots
+);
+CREATE INDEX IF NOT EXISTS idx_frontier_status ON frontier(status);
 CREATE TABLE IF NOT EXISTS url_alias (
     url    TEXT PRIMARY KEY,
     doc_id INTEGER NOT NULL
