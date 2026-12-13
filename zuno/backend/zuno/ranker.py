@@ -14,6 +14,15 @@ BM25 scores a document D for a query Q as a sum over query terms t:
 
 BM25F ("F" for fields) computes tf' separately for title and body, weights
 them (title counts W_TITLE times more), adds them, THEN applies saturation.
+
+Final score blends in PageRank (link authority):
+
+    final = BM25F * (1 + PR_WEIGHT * pr_norm)
+
+pr_norm is the page's PageRank scaled to 0..1 on a log scale (PageRank
+values are very skewed: a few pages hold most of the rank). BM25F decides
+WHETHER a page is about the query; PageRank breaks ties between relevant
+pages in favour of the ones the web trusts more. PR_WEIGHT = 0 turns it off.
 """
 import math
 import re
@@ -23,6 +32,7 @@ from .tokenizer import STOPWORDS, analyze, stem, tokenize
 K1 = 1.2
 B_TITLE, B_BODY = 0.5, 0.75
 W_TITLE, W_BODY = 3.0, 1.0
+PR_WEIGHT = 0.5
 
 
 def _stats(conn) -> dict:
@@ -60,6 +70,12 @@ def search(conn, query: str, page: int = 1, per_page: int = 10) -> dict:
     for doc_id in scores:
         scores[doc_id] *= (1 + matched[doc_id]) / (1 + len(terms))
 
+    # Blend in PageRank.
+    pr = _pagerank_norm(conn, list(scores), N)
+    bm25 = dict(scores)
+    for doc_id in scores:
+        scores[doc_id] *= 1 + PR_WEIGHT * pr.get(doc_id, 0.0)
+
     ranked = sorted(scores.items(), key=lambda kv: kv[1], reverse=True)
     total = len(ranked)
     window = ranked[(page - 1) * per_page: page * per_page]
@@ -73,9 +89,29 @@ def search(conn, query: str, page: int = 1, per_page: int = 10) -> dict:
             "title": highlight(row["title"] or row["url"], set(terms)),
             "snippet": highlight(make_snippet(row["body"] or "", set(terms)), set(terms)),
             "score": round(score, 4),
+            "bm25": round(bm25[doc_id], 4),
+            "pagerank": round(pr.get(doc_id, 0.0), 4),
         })
     return {"query": query, "terms": terms, "total": total, "page": page,
             "per_page": per_page, "results": results}
+
+
+def _pagerank_norm(conn, doc_ids: list[int], n_docs: int) -> dict[int, float]:
+    """PageRank mapped to 0..1 on a log scale.
+    An 'average' page has PR = 1/N; we measure how many times above average a page is."""
+    if not doc_ids:
+        return {}
+    max_pr = conn.execute("SELECT MAX(score) FROM pagerank").fetchone()[0]
+    if not max_pr:
+        return {}
+    top = math.log1p(max_pr * n_docs)
+    out = {}
+    for i in range(0, len(doc_ids), 900):  # SQLite caps the number of ? placeholders
+        chunk = doc_ids[i:i + 900]
+        q = f"SELECT doc_id, score FROM pagerank WHERE doc_id IN ({','.join('?' * len(chunk))})"
+        for doc_id, pr in conn.execute(q, chunk):
+            out[doc_id] = math.log1p(pr * n_docs) / top if top else 0.0
+    return out
 
 
 def make_snippet(body: str, terms: set[str], width: int = 30) -> str:

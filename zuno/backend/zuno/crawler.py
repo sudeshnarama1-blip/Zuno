@@ -138,7 +138,12 @@ class Crawler:
                 continue
             # Same content under two URLs (/ and /index.html, ?utm=...) -> keep one.
             digest = hashlib.sha1(text.encode()).hexdigest()
-            if self.conn.execute("SELECT 1 FROM pages WHERE content_hash = ?", (digest,)).fetchone():
+            dup = self.conn.execute("SELECT id FROM pages WHERE content_hash = ?", (digest,)).fetchone()
+            if dup:
+                # Remember the alias so links to this URL still count for PageRank.
+                self.conn.executemany("INSERT OR IGNORE INTO url_alias VALUES (?, ?)",
+                                      [(final_url, dup[0]), (url, dup[0])])
+                self.conn.commit()
                 self.log(f"  duplicate content, skipped {final_url}")
                 continue
             cur = self.conn.execute(
@@ -148,6 +153,8 @@ class Crawler:
             if cur.rowcount == 0:
                 continue
             doc_id = cur.lastrowid
+            if url != final_url:  # we were redirected: the original URL is an alias
+                self.conn.execute("INSERT OR IGNORE INTO url_alias VALUES (?, ?)", (url, doc_id))
             self.conn.executemany("INSERT INTO links (src, dst) VALUES (?,?)",
                                   [(doc_id, l) for l in set(links)])
             self.conn.commit()

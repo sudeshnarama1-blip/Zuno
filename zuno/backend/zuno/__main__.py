@@ -1,7 +1,8 @@
 """Command line:
 
   python -m zuno crawl https://example.com --max-pages 100
-  python -m zuno index
+  python -m zuno index          (also recomputes PageRank)
+  python -m zuno rank           (show the most important pages)
   python -m zuno search "your query"
   python -m zuno serve
 """
@@ -10,6 +11,7 @@ import argparse
 from . import db
 from .crawler import Crawler
 from .indexer import build_index
+from .pagerank import compute_pagerank
 from .ranker import search
 
 
@@ -29,7 +31,10 @@ def main():
     c.add_argument("--delay", type=float, default=1.0, help="seconds between hits to one host")
     c.add_argument("--any-domain", action="store_true", help="follow links off the seed domains")
 
-    sub.add_parser("index", help="build the inverted index")
+    sub.add_parser("index", help="build the inverted index and PageRank")
+
+    r = sub.add_parser("rank", help="show pages with the highest PageRank")
+    r.add_argument("-n", type=int, default=15)
 
     s = sub.add_parser("search", help="search from the terminal")
     s.add_argument("query")
@@ -47,11 +52,21 @@ def main():
         print(f"Crawled {n} new pages. Now run:  python -m zuno index")
     elif args.cmd == "index":
         build_index(conn)
+        compute_pagerank(conn)
+    elif args.cmd == "rank":
+        rows = conn.execute(
+            """SELECT p.url, p.title, r.score FROM pagerank r JOIN pages p ON p.id = r.doc_id
+               ORDER BY r.score DESC LIMIT ?""", (args.n,)).fetchall()
+        if not rows:
+            print("No PageRank yet. Run:  python -m zuno index")
+        n = conn.execute("SELECT COUNT(*) FROM pages").fetchone()[0]
+        for i, row in enumerate(rows, 1):
+            print(f"{i:>3}. {row['score']:.5f}  ({row['score'] * n:4.1f}x avg)  {row['title'][:50]:<50}  {row['url']}")
     elif args.cmd == "search":
         res = search(conn, args.query, per_page=args.n)
         print(f"{res['total']} results for {args.query!r}  (terms: {res['terms']})\n")
         for i, r in enumerate(res["results"], 1):
-            print(f"{i}. {_plain(r['title'])}   score={r['score']}\n   {r['url']}\n   {_plain(r['snippet'])}\n")
+            print(f"{i}. {_plain(r['title'])}   score={r['score']} (bm25={r['bm25']}, pr={r['pagerank']})\n   {r['url']}\n   {_plain(r['snippet'])}\n")
     elif args.cmd == "serve":
         import os
         import uvicorn

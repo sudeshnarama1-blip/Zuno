@@ -4,6 +4,8 @@ pages     : one row per crawled page (the "document store")
 links     : the web graph (src -> dst), kept for PageRank later
 postings  : the INVERTED INDEX: term -> (doc, how often in title, how often in body)
 doc_stats : document lengths, needed by BM25's length normalisation
+url_alias : other URLs that lead to a stored page (/ vs /index.html, redirects)
+pagerank  : link-based importance of each page (see pagerank.py)
 """
 import sqlite3
 from pathlib import Path
@@ -34,6 +36,14 @@ CREATE TABLE IF NOT EXISTS doc_stats (
     doc_id    INTEGER PRIMARY KEY,
     len_title INTEGER NOT NULL,
     len_body  INTEGER NOT NULL
+);
+CREATE TABLE IF NOT EXISTS url_alias (
+    url    TEXT PRIMARY KEY,
+    doc_id INTEGER NOT NULL
+);
+CREATE TABLE IF NOT EXISTS pagerank (
+    doc_id INTEGER PRIMARY KEY,
+    score  REAL NOT NULL
 );
 CREATE TABLE IF NOT EXISTS meta (
     key   TEXT PRIMARY KEY,

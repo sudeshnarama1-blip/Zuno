@@ -7,7 +7,10 @@ const API = process.env.NEXT_PUBLIC_API_URL ?? "http://localhost:8000";
 const PER_PAGE = 10;
 
 type Seg = { text: string; hit: boolean };
-type Result = { id: number; url: string; title: Seg[]; snippet: Seg[]; score: number };
+type Result = {
+  id: number; url: string; title: Seg[]; snippet: Seg[];
+  score: number; bm25: number; pagerank: number;
+};
 type Response = { query: string; terms: string[]; total: number; page: number; results: Result[]; took_ms: number };
 type Stats = { pages: number; indexed: number; terms: number };
 
@@ -110,7 +113,9 @@ function Search() {
                         <h2><Highlight segs={r.title} /></h2>
                       </a>
                       <p><Highlight segs={r.snippet} /></p>
-                      <small>BM25F {r.score.toFixed(3)}</small>
+                      <small title="final = BM25F × (1 + 0.5 × PageRank)">
+                        score {r.score.toFixed(3)} · BM25F {r.bm25.toFixed(3)} · PageRank {r.pagerank.toFixed(2)}
+                      </small>
                     </li>
                   );
                 })}
