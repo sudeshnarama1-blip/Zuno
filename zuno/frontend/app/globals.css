@@ -109,3 +109,8 @@ mark { background: var(--mark); color: inherit; font-weight: 600; padding: 0 0.1
   border: 1px solid var(--line); border-radius: 999px; padding: 0.45rem 1rem; cursor: pointer;
 }
 .pager button:disabled { opacity: 0.35; cursor: default; }
+
+.spell { margin: 0.9rem 0 0.2rem; font-size: 1.05rem; line-height: 1.5; }
+.spell a { color: var(--link); text-decoration: none; }
+.spell a:hover { text-decoration: underline; text-underline-offset: 3px; }
+.spell span { font-size: 0.88rem; color: var(--muted); }

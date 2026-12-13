@@ -27,6 +27,7 @@ pages in favour of the ones the web trusts more. PR_WEIGHT = 0 turns it off.
 import math
 import re
 
+from . import speller
 from .tokenizer import STOPWORDS, analyze, stem, tokenize
 
 K1 = 1.2
@@ -42,7 +43,29 @@ def _stats(conn) -> dict:
             "avg_body": float(meta.get("avg_body", 1))}
 
 
-def search(conn, query: str, page: int = 1, per_page: int = 10) -> dict:
+def search(conn, query: str, page: int = 1, per_page: int = 10, exact: bool = False) -> dict:
+    """Search with spelling correction, the way big engines do it:
+      - nothing found but a fix exists -> show results for the fix
+        ("Showing results for camera"), and offer the original
+      - results found but a fix exists -> keep results, suggest the fix
+        ("Did you mean: camera?")
+    exact=True turns correction off (the "search instead for ..." link)."""
+    res = _search(conn, query, page, per_page)
+    if exact:
+        return res
+    fixed, sure = speller.correct_query(conn, query)
+    if not fixed:
+        return res
+    if sure or res["total"] == 0:
+        alt = _search(conn, fixed, page, per_page)
+        if alt["total"] > 0:
+            alt["corrected_from"] = query
+            return alt
+    res["suggestion"] = fixed
+    return res
+
+
+def _search(conn, query: str, page: int = 1, per_page: int = 10) -> dict:
     terms = list(dict.fromkeys(analyze(query)))  # unique, keep order
     stats = _stats(conn)
     N = stats["n_docs"]

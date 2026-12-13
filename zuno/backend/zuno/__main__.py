@@ -78,7 +78,11 @@ def main():
             print(f"{i:>3}. {row['score']:.5f}  ({row['score'] * n:4.1f}x avg)  {row['title'][:50]:<50}  {row['url']}")
     elif args.cmd == "search":
         res = search(conn, args.query, per_page=args.n)
-        print(f"{res['total']} results for {args.query!r}  (terms: {res['terms']})\n")
+        if res.get("corrected_from"):
+            print(f"Showing results for {res['query']!r} (you typed {args.query!r})")
+        elif res.get("suggestion"):
+            print(f"Did you mean: {res['suggestion']!r}?")
+        print(f"{res['total']} results for {res['query']!r}  (terms: {res['terms']})\n")
         for i, r in enumerate(res["results"], 1):
             print(f"{i}. {_plain(r['title'])}   score={r['score']} (bm25={r['bm25']}, pr={r['pagerank']})\n   {r['url']}\n   {_plain(r['snippet'])}\n")
     elif args.cmd == "serve":

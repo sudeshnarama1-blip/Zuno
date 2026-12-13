@@ -20,9 +20,10 @@ app.add_middleware(
 @app.get("/search")
 def search(q: str = Query(..., min_length=1, max_length=200),
            page: int = Query(1, ge=1, le=100),
-           per_page: int = Query(10, ge=1, le=50)):
+           per_page: int = Query(10, ge=1, le=50),
+           exact: bool = Query(False, description="turn spelling correction off")):
     t0 = time.perf_counter()
-    res = ranker.search(conn, q, page=page, per_page=per_page)
+    res = ranker.search(conn, q, page=page, per_page=per_page, exact=exact)
     res["took_ms"] = round((time.perf_counter() - t0) * 1000, 1)
     return res
 

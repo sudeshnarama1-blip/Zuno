@@ -10,6 +10,7 @@ import time
 
 from zuno.crawler import Crawler, normalize_url, parse_crawl_delay, parse_html
 from zuno.indexer import build_index
+from zuno import speller
 from zuno.pagerank import compute_pagerank, pagerank
 from zuno.ranker import search
 from zuno.tokenizer import analyze, stem
@@ -88,6 +89,45 @@ def test_crawl_delay_parsing():
     assert parse_crawl_delay(txt) == 2.0                      # our own group wins
     assert parse_crawl_delay("User-agent: Googlebot\nCrawl-delay: 5\n") is None
     assert parse_crawl_delay("User-agent: *\nDisallow: /x\n") is None
+
+
+def test_edit_distance():
+    assert speller.edit_distance("camra", "camera") == 1
+    assert speller.edit_distance("teh", "the") == 1          # swapped letters cost 1
+    assert speller.edit_distance("kitten", "sitting") == 3
+
+
+def test_stem_keeps_eed_and_vowelless_words():
+    assert stem("speed") == "speed" and stem("string") == "string" and stem("running") == "run"
+
+
+def _spell_db(tmp_path):
+    conn = db.connect(tmp_path / "s.db")
+    docs = [("u1", "Camera guide", "camera aperture shutter settings for documentary film"),
+            ("u2", "Camera basics", "camera shutter speed aperture explained"),
+            ("u3", "Documentary tips", "documentary festival shutter camera story"),
+            ("u4", "Festival news", "festival documentary aperture premiere")]
+    for url, title, body in docs:
+        conn.execute("INSERT INTO pages (url, title, body) VALUES (?,?,?)", (url, title, body))
+    build_index(conn, log=lambda *_: None)
+    return conn
+
+
+def test_speller_suggests_and_leaves_real_words(tmp_path):
+    conn = _spell_db(tmp_path)
+    assert speller.suggest_word(conn, "camra") == "camera"
+    assert speller.suggest_word(conn, "aperature") == "aperture"
+    assert speller.suggest_word(conn, "camera") is None       # already right
+    assert speller.suggest_word(conn, "xyzzq") is None        # nothing close
+
+
+def test_search_autocorrects_unknown_words(tmp_path):
+    conn = _spell_db(tmp_path)
+    res = search(conn, "documentry camra")
+    assert res["corrected_from"] == "documentry camra"
+    assert res["query"] == "documentary camera" and res["total"] > 0
+    assert "corrected_from" not in search(conn, "documentry camra", exact=True)
+    assert "suggestion" not in search(conn, "camera aperture")
 
 
 class FakeWebCrawler(Crawler):

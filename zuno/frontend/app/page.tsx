@@ -11,7 +11,10 @@ type Result = {
   id: number; url: string; title: Seg[]; snippet: Seg[];
   score: number; bm25: number; pagerank: number;
 };
-type Response = { query: string; terms: string[]; total: number; page: number; results: Result[]; took_ms: number };
+type Response = {
+  query: string; terms: string[]; total: number; page: number; results: Result[]; took_ms: number;
+  suggestion?: string; corrected_from?: string;
+};
 type Stats = { pages: number; indexed: number; terms: number };
 
 function Highlight({ segs }: { segs: Seg[] }) {
@@ -32,6 +35,7 @@ function Search() {
   const params = useSearchParams();
   const q = params.get("q") ?? "";
   const page = Math.max(1, Number(params.get("page") ?? 1) || 1);
+  const exact = params.get("exact") === "1";
 
   const [input, setInput] = useState(q);
   const [data, setData] = useState<Response | null>(null);
@@ -50,13 +54,14 @@ function Search() {
     const ctrl = new AbortController();
     setLoading(true);
     setError(null);
-    fetch(`${API}/search?q=${encodeURIComponent(q)}&page=${page}&per_page=${PER_PAGE}`, { signal: ctrl.signal })
+    fetch(`${API}/search?q=${encodeURIComponent(q)}&page=${page}&per_page=${PER_PAGE}${exact ? "&exact=true" : ""}`,
+      { signal: ctrl.signal })
       .then((r) => (r.ok ? r.json() : Promise.reject(new Error(`API returned ${r.status}`))))
       .then((d: Response) => setData(d))
       .catch((e) => { if (e.name !== "AbortError") setError("Can't reach the search API. Is the backend running?"); })
       .finally(() => setLoading(false));
     return () => ctrl.abort();
-  }, [q, page]);
+  }, [q, page, exact]);
 
   function submit(e: FormEvent) {
     e.preventDefault();
@@ -64,7 +69,11 @@ function Search() {
     router.push(v ? `/?q=${encodeURIComponent(v)}` : "/");
   }
 
-  const goPage = (p: number) => router.push(`/?q=${encodeURIComponent(q)}&page=${p}`);
+  const searchUrl = (query: string, opts: { page?: number; exact?: boolean } = {}) =>
+    `/?q=${encodeURIComponent(query)}${opts.page && opts.page > 1 ? `&page=${opts.page}` : ""}${opts.exact ? "&exact=1" : ""}`;
+  // Keep paging through the corrected query, not the typo.
+  const shownQuery = data?.corrected_from ? data.query : q;
+  const goPage = (p: number) => router.push(searchUrl(shownQuery, { page: p, exact }));
   const pages = data ? Math.ceil(data.total / PER_PAGE) : 0;
   const home = !q;
 
@@ -98,6 +107,18 @@ function Search() {
           {loading && !data && <p className="meta">Searching…</p>}
           {data && !error && (
             <>
+              {data.corrected_from && (
+                <p className="spell">
+                  Showing results for <a href={searchUrl(data.query)}><b><i>{data.query}</i></b></a>
+                  <br />
+                  <span>Search instead for <a href={searchUrl(data.corrected_from, { exact: true })}>{data.corrected_from}</a></span>
+                </p>
+              )}
+              {data.suggestion && (
+                <p className="spell">
+                  Did you mean: <a href={searchUrl(data.suggestion)}><b><i>{data.suggestion}</i></b></a>?
+                </p>
+              )}
               <p className="meta">
                 {data.total.toLocaleString()} result{data.total === 1 ? "" : "s"} · {data.took_ms} ms
                 <span className="terms"> · terms: {data.terms.join(" ")}</span>

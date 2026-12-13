@@ -7,6 +7,7 @@ doc_stats : document lengths, needed by BM25's length normalisation
 frontier  : the crawler's to-do list, saved so crawls can resume
 url_alias : other URLs that lead to a stored page (/ vs /index.html, redirects)
 pagerank  : link-based importance of each page (see pagerank.py)
+vocab, spell_deletes : the spelling dictionary (see speller.py)
 """
 import sqlite3
 from pathlib import Path
@@ -52,6 +53,15 @@ CREATE TABLE IF NOT EXISTS pagerank (
     doc_id INTEGER PRIMARY KEY,
     score  REAL NOT NULL
 );
+CREATE TABLE IF NOT EXISTS vocab (
+    word TEXT PRIMARY KEY,
+    freq INTEGER NOT NULL           -- number of pages containing the word
+) WITHOUT ROWID;
+CREATE TABLE IF NOT EXISTS spell_deletes (
+    del  TEXT NOT NULL,             -- a word with 0-2 letters deleted (see speller.py)
+    word TEXT NOT NULL,
+    PRIMARY KEY (del, word)
+) WITHOUT ROWID;
 CREATE TABLE IF NOT EXISTS meta (
     key   TEXT PRIMARY KEY,
     value TEXT

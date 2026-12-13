@@ -10,15 +10,28 @@ body, so the ranker can weight title matches more (BM25F).
 """
 from collections import Counter
 
+from . import speller
 from .tokenizer import analyze
 
 
 def build_index(conn, log=print) -> dict:
     """(Re)build the index for every page that isn't indexed yet."""
+    has_vocab = conn.execute("SELECT 1 FROM meta WHERE key = 'vocab'").fetchone()
+    if not has_vocab:
+        # Index made before spelling existed: fill the dictionary from every page once.
+        conn.execute("DELETE FROM vocab")
+        counts = Counter()
+        for title, body in conn.execute(
+                "SELECT title, body FROM pages WHERE id IN (SELECT doc_id FROM doc_stats)"):
+            counts.update(speller.page_words(f"{title or ''} {body or ''}"))
+        speller.add_to_vocab(conn, counts)
+        conn.execute("INSERT OR REPLACE INTO meta VALUES ('vocab', '1')")
     pending = conn.execute(
         "SELECT id, title, body FROM pages WHERE id NOT IN (SELECT doc_id FROM doc_stats)"
     ).fetchall()
+    vocab_counts = Counter()
     for n, page in enumerate(pending, 1):
+        vocab_counts.update(speller.page_words(f"{page['title'] or ''} {page['body'] or ''}"))
         title_terms = analyze(page["title"] or "")
         body_terms = analyze(page["body"] or "")
         tf_title, tf_body = Counter(title_terms), Counter(body_terms)
@@ -30,6 +43,9 @@ def build_index(conn, log=print) -> dict:
                      (page["id"], len(title_terms), len(body_terms)))
         if n % 100 == 0:
             log(f"  indexed {n}/{len(pending)}")
+    speller.add_to_vocab(conn, vocab_counts)
+    if pending or not has_vocab:
+        speller.build_spell_index(conn, log=log)
     # Collection-wide statistics BM25 needs.
     n_docs, avg_title, avg_body = conn.execute(
         "SELECT COUNT(*), AVG(len_title), AVG(len_body) FROM doc_stats").fetchone()

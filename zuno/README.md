@@ -63,6 +63,7 @@ Good first seeds that welcome crawlers: `https://quotes.toscrape.com/`, `https:/
 | `tokenizer.py` | lowercase → split → drop stopwords → stem (`lenses → lens`, `grading → grade`) | Text analysis; why the query and the index must use the same analyzer |
 | `indexer.py` | Builds `term → [(doc, tf_title, tf_body)]` plus document lengths | Inverted index |
 | `pagerank.py` | Builds the link graph between crawled pages and runs PageRank by power iteration (damping 0.85, dangling pages handled) | Random-surfer model, Markov chains, convergence |
+| `speller.py` | "Did you mean…?" Dictionary built from indexed words. SymSpell delete-index in SQLite finds candidates, Damerau-Levenshtein picks the closest and most common. Unknown words are auto-corrected; rare ones get a suggestion | Edit distance, SymSpell, precomputing for fast lookups |
 | `ranker.py` | BM25F scoring, coordination bonus, best-window snippets, highlight segments | IDF, TF saturation (k1), length normalisation (b), field weighting |
 | `api.py` | `GET /search?q=&page=&per_page=`, `GET /stats` | Serving search |
 | `frontend/app/page.tsx` | Search box, results, highlighting, pagination, URL state (`?q=`) | Search UX |
@@ -71,6 +72,10 @@ Good first seeds that welcome crawlers: `https://quotes.toscrape.com/`, `https:/
 
 `score = Σ_terms IDF(t) · tf′·(k1+1) / (tf′+k1)`, where `tf′` = length-normalised term frequency from the title (×3 weight) plus the body.
 Tune `K1`, `B_TITLE`, `B_BODY`, `W_TITLE` at the top of `ranker.py` and see how the results change.
+
+### Spelling correction
+
+Type `camra aperature` and Zuno shows results for **camera aperture**, with a "Search instead for…" link. A word that appears nowhere in the index gets auto-corrected. A word that exists but is rare gets a "Did you mean" suggestion instead. With a 40,000-word dictionary, a lookup takes about 0.1 ms.
 
 ### PageRank in one line
 
@@ -89,7 +94,8 @@ cd backend && python tests/test_engine.py     # or: python -m pytest tests
 - [ ] **Phrase search** (`"three point lighting"`): store term positions in postings
 - [x] **Concurrent crawler**: thread pool, per-host queues, Crawl-delay, stop and resume
 - [ ] **Recrawling**: revisit pages on a schedule and update changed ones
-- [ ] **Query features**: spelling correction ("did you mean"), autocomplete from the term dictionary, `site:` filter
+- [x] **Spelling correction**: "Did you mean" / "Showing results for" via SymSpell
+- [ ] **Query features**: autocomplete from the term dictionary, `site:` filter
 - [ ] **Evaluation**: a small set of queries with relevant pages; measure precision@10 and nDCG while tuning k1/b
 - [ ] **Scale**: compress posting lists (delta + varint), shard the index
 - [ ] **Deploy**: backend on Render/Fly/Railway, frontend on Vercel

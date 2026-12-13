@@ -54,8 +54,12 @@ def stem(word: str) -> str:
         w = w[:-2]
     elif w.endswith("s") and not w.endswith(("ss", "us", "is")):  # cameras -> camera
         w = w[:-1]
+    if w.endswith("eed"):                        # speed, need, exceed, proceed: not past tense
+        return w
     for suffix in ("ingly", "edly", "ing", "ed", "ly"):
-        if w.endswith(suffix) and len(w) - len(suffix) >= 3:
+        rest = w[: -len(suffix)]
+        # Porter's rule: what's left must contain a vowel (string, spring stay whole)
+        if w.endswith(suffix) and len(rest) >= 3 and any(c in VOWELS for c in rest):
             w = w[: -len(suffix)]
             # running -> runn -> run   (undo doubled consonant)
             if len(w) >= 3 and w[-1] == w[-2] and w[-1] not in "lsz":
